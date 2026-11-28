@@ -1,6 +1,6 @@
 # Connect 4
 
-Have you ever wanted to play Connect $ from your terminal? Now you can!
+Have you ever wanted to play Connect 4 from your terminal? Now you can!
 
 ## Features
 
