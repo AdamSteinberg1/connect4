@@ -1,12 +1,12 @@
 use anyhow::Context;
 use bytes::Bytes;
 use futures::{SinkExt, StreamExt};
-use shared::{ClientMessage, ServerMessage};
+use shared::{ClientMessage, MAX_FRAME_LENGTH, ServerMessage};
 use std::time::Duration;
 use tokio::net::TcpStream;
+use tokio::select;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
-use tokio::select;
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 
 pub const DEFAULT_SERVER: &str = "129.159.188.116:8080";
@@ -61,8 +61,8 @@ async fn run(
     incoming_tx: mpsc::Sender<ServerMessage>,
 ) -> anyhow::Result<()> {
     let (read_half, write_half) = stream.into_split();
-    let mut reader = FramedRead::new(read_half, LengthDelimitedCodec::new());
-    let mut writer = FramedWrite::new(write_half, LengthDelimitedCodec::new());
+    let mut reader = FramedRead::new(read_half, codec());
+    let mut writer = FramedWrite::new(write_half, codec());
 
     // a single task owns both halves, so that when the `Connection` is dropped
     // (outgoing_rx closes) both halves drop and the socket actually closes
@@ -81,4 +81,10 @@ async fn run(
             }
         }
     }
+}
+
+fn codec() -> LengthDelimitedCodec {
+    LengthDelimitedCodec::builder()
+        .max_frame_length(MAX_FRAME_LENGTH)
+        .new_codec()
 }

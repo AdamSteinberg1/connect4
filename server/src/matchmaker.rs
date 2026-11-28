@@ -64,9 +64,14 @@ impl Matchmaker {
                 join_code_tx,
             } => {
                 let join_code = self.unused_join_code();
-                outgoing_tx
+                if outgoing_tx
                     .send(ServerMessage::GameCreated { join_code })
-                    .await?;
+                    .await
+                    .is_err()
+                {
+                    // host already disconnected, so don't register the game
+                    return Ok(());
+                }
 
                 let color: Color = rand::random();
                 let _ = color_tx.send(color);
@@ -169,7 +174,7 @@ impl MatchmakerHandle {
         &self,
         join_code: JoinCode,
         outgoing_tx: mpsc::Sender<ServerMessage>,
-    ) -> anyhow::Result<(SessionHandle, Color)> {
+    ) -> anyhow::Result<Option<(SessionHandle, Color)>> {
         let (response_tx, response_rx) = oneshot::channel();
         self.tx
             .send(MatchmakingMessage::Join {
@@ -178,8 +183,6 @@ impl MatchmakerHandle {
                 join_code,
             })
             .await?;
-        response_rx
-            .await?
-            .ok_or(anyhow::anyhow!("failed to join game"))
+        Ok(response_rx.await?)
     }
 }

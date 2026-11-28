@@ -122,9 +122,10 @@ impl Online {
             (Online::Creating, ServerMessage::GameCreated { join_code }) => {
                 Online::Waiting { join_code }
             }
-            (Online::Waiting { .. } | Online::Joining, ServerMessage::GameStarted { your_color }) => {
-                Online::Playing(Match::new(your_color))
-            }
+            (
+                Online::Waiting { .. } | Online::Joining,
+                ServerMessage::GameStarted { your_color },
+            ) => Online::Playing(Match::new(your_color)),
             (Online::Joining, ServerMessage::JoinFailed) => Online::EnteringCode {
                 input: String::new(),
                 error: Some("No waiting game has that code".to_string()),

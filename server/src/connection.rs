@@ -4,7 +4,7 @@ use anyhow::anyhow;
 use bytes::Bytes;
 use futures::StreamExt;
 use futures::sink::SinkExt;
-use shared::{ClientMessage, Color, MoveError, ServerMessage};
+use shared::{ClientMessage, Color, MAX_FRAME_LENGTH, MoveError, ServerMessage};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{mpsc, oneshot};
@@ -19,19 +19,27 @@ enum ShutdownReason {
     SessionClosed,
 }
 
+fn codec() -> LengthDelimitedCodec {
+    LengthDelimitedCodec::builder()
+        .max_frame_length(MAX_FRAME_LENGTH)
+        .new_codec()
+}
+
 pub async fn handle_connection(
     stream: TcpStream,
     matchmaker: MatchmakerHandle,
 ) -> anyhow::Result<()> {
     let (read_half, write_half) = stream.into_split();
-    let mut reader = FramedRead::new(read_half, LengthDelimitedCodec::new());
-    let mut writer = FramedWrite::new(write_half, LengthDelimitedCodec::new());
+    let mut reader = FramedRead::new(read_half, codec());
+    let mut writer = FramedWrite::new(write_half, codec());
 
     //this is the channel for messages that need to be sent from server to client
     let (outgoing_tx, mut outgoing_rx) = mpsc::channel::<ServerMessage>(32);
 
+    // handle_reads takes ownership of outgoing_tx, so when the reader finishes the
+    // sender is dropped, the channel closes, and handle_writes finishes too
     try_join!(
-        handle_reads(&mut reader, &matchmaker, &outgoing_tx),
+        handle_reads(&mut reader, &matchmaker, outgoing_tx),
         handle_writes(&mut writer, &mut outgoing_rx),
     )?;
     Ok(())
@@ -40,14 +48,14 @@ pub async fn handle_connection(
 async fn handle_reads(
     reader: &mut Reader,
     matchmaker: &MatchmakerHandle,
-    outgoing_tx: &mpsc::Sender<ServerMessage>,
+    outgoing_tx: mpsc::Sender<ServerMessage>,
 ) -> anyhow::Result<()> {
     loop {
         //first we create or join a session
-        let (session, color) = request_session(reader, matchmaker, outgoing_tx).await?;
+        let (session, color) = request_session(reader, matchmaker, &outgoing_tx).await?;
 
         //then we relay moves to the session
-        let reason = relay_moves(reader, outgoing_tx, &session, color).await?;
+        let reason = relay_moves(reader, &outgoing_tx, &session, color).await?;
         if let ShutdownReason::ClientDisconnected = reason {
             return Ok(());
         }
@@ -74,7 +82,10 @@ async fn request_session(
                 return Ok((session?, color));
             }
             ClientMessage::JoinGame { join_code } => {
-                return matchmaker.join_game(join_code, outgoing_tx.clone()).await;
+                match matchmaker.join_game(join_code, outgoing_tx.clone()).await? {
+                    Some(joined) => return Ok(joined),
+                    None => outgoing_tx.send(ServerMessage::JoinFailed).await?,
+                }
             }
             ClientMessage::PlayMove { .. } => {
                 outgoing_tx
@@ -116,19 +127,26 @@ async fn relay_moves(
             _ = session.closed() => return Ok(ShutdownReason::SessionClosed),
         };
 
-        let Some(frame) = frame else {
-            session.player_disconnected().await?;
+        let message = match frame {
+            Some(Ok(frame)) => serde_json::from_slice::<ClientMessage>(&frame).ok(),
+            _ => None,
+        };
+        let Some(message) = message else {
+            // the client disconnected or sent something unreadable.
+            // either way, tell the session so the opponent isn't left hanging
+            let _ = session.player_disconnected().await;
             return Ok(ShutdownReason::ClientDisconnected);
         };
 
-        let frame = frame?;
-        let message: ClientMessage = serde_json::from_slice(&frame)?;
-        if let ClientMessage::PlayMove { column } = message {
-            session.play_move(color, column).await?;
-        } else {
+        match message {
+            ClientMessage::PlayMove { column } => {
+                if session.play_move(color, column).await.is_err() {
+                    return Ok(ShutdownReason::SessionClosed);
+                }
+            }
             // client tried to create or join game after the game is already started
-            outgoing_tx.send(ServerMessage::GameAlreadyStarted).await?;
-        };
+            _ => outgoing_tx.send(ServerMessage::GameAlreadyStarted).await?,
+        }
     }
 }
 

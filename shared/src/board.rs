@@ -17,7 +17,11 @@ pub enum Color {
 
 impl Distribution<Color> for StandardUniform {
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> Color {
-        if rng.random() { Color::Red } else { Color::Yellow }
+        if rng.random() {
+            Color::Red
+        } else {
+            Color::Yellow
+        }
     }
 }
 

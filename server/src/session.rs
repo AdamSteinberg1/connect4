@@ -1,6 +1,5 @@
 use shared::{Board, Color, ColumnIndex, ServerMessage};
 use tokio::sync::mpsc;
-use tokio::try_join;
 
 struct Session {
     rx: mpsc::Receiver<SessionMessage>,
@@ -65,9 +64,10 @@ impl Session {
         }
     }
 
-    async fn send_to_all(&mut self, msg: ServerMessage) -> anyhow::Result<()> {
-        try_join!(self.red_tx.send(msg.clone()), self.yellow_tx.send(msg))?;
-        Ok(())
+    /// best effort: a player whose connection is gone must not stop the
+    /// other player from receiving the message
+    async fn send_to_all(&self, msg: ServerMessage) {
+        let _ = tokio::join!(self.red_tx.send(msg.clone()), self.yellow_tx.send(msg));
     }
 
     async fn run(self) {
@@ -78,7 +78,7 @@ impl Session {
     }
 
     async fn try_run(mut self) -> anyhow::Result<()> {
-        try_join!(
+        tokio::try_join!(
             self.red_tx.send(ServerMessage::GameStarted {
                 your_color: Color::Red,
             }),
@@ -88,20 +88,19 @@ impl Session {
         )?;
 
         while let Some(message) = self.rx.recv().await {
-            if let SessionOutcome::Ended = self.handle_message(message).await? {
+            if let SessionOutcome::Ended = self.handle_message(message).await {
                 break;
             }
         }
         Ok(())
     }
 
-    async fn handle_message(&mut self, message: SessionMessage) -> anyhow::Result<SessionOutcome> {
+    async fn handle_message(&mut self, message: SessionMessage) -> SessionOutcome {
         let (color, column) = match message {
             SessionMessage::MoveMessage { color, column } => (color, column),
             SessionMessage::PlayerDisconnected => {
-                self.send_to_all(ServerMessage::OpponentDisconnected)
-                    .await?;
-                return Ok(SessionOutcome::Ended);
+                self.send_to_all(ServerMessage::OpponentDisconnected).await;
+                return SessionOutcome::Ended;
             }
         };
 
@@ -112,15 +111,15 @@ impl Session {
                     color,
                     board: self.board.clone(),
                 };
-                self.send_to_all(response).await?;
+                self.send_to_all(response).await;
             }
             Err(e) => {
-                let response = ServerMessage::InvalidMove(e);
                 let response_tx = match color {
                     Color::Red => &self.red_tx,
                     Color::Yellow => &self.yellow_tx,
                 };
-                response_tx.send(response).await?;
+                let _ = response_tx.send(ServerMessage::InvalidMove(e)).await;
+                return SessionOutcome::Ongoing;
             }
         }
 
@@ -128,16 +127,16 @@ impl Session {
             self.send_to_all(ServerMessage::GameOver {
                 winner: Some(winner),
             })
-            .await?;
-            return Ok(SessionOutcome::Ended);
+            .await;
+            return SessionOutcome::Ended;
         }
 
         if self.board.is_full() {
             self.send_to_all(ServerMessage::GameOver { winner: None })
-                .await?;
-            return Ok(SessionOutcome::Ended);
+                .await;
+            return SessionOutcome::Ended;
         }
 
-        Ok(SessionOutcome::Ongoing)
+        SessionOutcome::Ongoing
     }
 }

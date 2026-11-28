@@ -100,7 +100,10 @@ fn text_screen(lines: Vec<Line<'static>>, controls: Controls) -> TextScreen {
 
 fn playing_heading(game: &Match) -> Text<'static> {
     let (title, subtitle) = if game.is_my_turn() {
-        (colored("Your turn".to_string(), game.my_color), String::new())
+        (
+            colored("Your turn".to_string(), game.my_color),
+            String::new(),
+        )
     } else {
         (
             colored("Opponent's turn".to_string(), game.my_color.other()),

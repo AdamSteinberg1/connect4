@@ -4,11 +4,20 @@ use thiserror::Error;
 const ROW_SIZE: usize = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "usize")]
 pub struct ColumnIndex(usize);
 
 #[derive(Debug, Error)]
 #[error("column index must be between 0 and 6")]
 pub struct InvalidColumnIndex;
+
+impl TryFrom<usize> for ColumnIndex {
+    type Error = InvalidColumnIndex;
+
+    fn try_from(idx: usize) -> Result<Self, Self::Error> {
+        Self::new(idx)
+    }
+}
 
 impl ColumnIndex {
     const MAX: usize = ROW_SIZE - 1;
