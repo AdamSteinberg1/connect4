@@ -1282,7 +1282,6 @@ dependencies = [
  "rand 0.10.1",
  "serde_json",
  "shared",
- "thiserror 2.0.17",
  "tokio",
  "tokio-stream",
  "tokio-util",

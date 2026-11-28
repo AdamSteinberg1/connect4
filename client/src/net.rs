@@ -9,7 +9,7 @@ use tokio::time::timeout;
 use tokio::select;
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 
-pub const DEFAULT_SERVER: &str = "193.122.250.100:8080";
+pub const DEFAULT_SERVER: &str = "129.159.188.116:8080";
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const CHANNEL_CAPACITY: usize = 32;
