@@ -43,6 +43,6 @@ The project is a Cargo workspace containing three crates. Two binary crates and 
 
 1. client - binary crate that each player runs on their machine.
 2. server - binary crate that runs on the server and all clients connect to.
-   3 shared - library crate containing common data structures that both the client and server use.
+3. shared - library crate containing common data structures that both the client and server use.
 
 
