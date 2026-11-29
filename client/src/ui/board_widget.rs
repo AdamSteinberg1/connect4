@@ -34,22 +34,18 @@ impl Widget for BoardWidget<'_> {
             .board
             .rows()
             .map(|row| {
-                row.iter()
-                    .enumerate()
-                    .map(|(col_idx, slot)| {
-                        let span = match slot {
-                            None => "◯".into(),
-                            Some(Color::Red) => "◉".red(),
-                            Some(Color::Yellow) => "◉".yellow(),
-                        };
-                        if self.is_selected(col_idx) {
-                            span.on_dark_gray()
-                        } else {
-                            span
-                        }
-                    })
-                    .intersperse(" ".into())
-                    .collect::<Line>()
+                spaced(row.iter().enumerate().map(|(col_idx, slot)| {
+                    let span = match slot {
+                        None => "◯".into(),
+                        Some(Color::Red) => "◉".red(),
+                        Some(Color::Yellow) => "◉".yellow(),
+                    };
+                    if self.is_selected(col_idx) {
+                        span.on_dark_gray()
+                    } else {
+                        span
+                    }
+                }))
             })
             .collect::<Text>();
         Paragraph::new(text)
@@ -58,18 +54,20 @@ impl Widget for BoardWidget<'_> {
             .render(layout[0], buf);
 
         // Render numbers below the block
-        (0..7)
-            .map(|i| {
-                let span = Span::from((i + 1).to_string());
-                if self.is_selected(i) {
-                    span.on_dark_gray()
-                } else {
-                    span
-                }
-            })
-            .intersperse(Span::from(" "))
-            .collect::<Line>()
-            .centered()
-            .render(layout[1], buf);
+        spaced((0..7).map(|i| {
+            let span = Span::from((i + 1).to_string());
+            if self.is_selected(i) {
+                span.on_dark_gray()
+            } else {
+                span
+            }
+        }))
+        .centered()
+        .render(layout[1], buf);
     }
+}
+
+// joins spans with a single space between each
+fn spaced<'a>(spans: impl Iterator<Item = Span<'a>>) -> Line<'a> {
+    Itertools::intersperse(spans, Span::raw(" ")).collect()
 }

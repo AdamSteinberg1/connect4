@@ -103,14 +103,14 @@ impl App {
 
     async fn start(&mut self, item: MenuItem) {
         match item {
-            MenuItem::LocalGame => self.screen = Screen::Local(Game::new()),
-            MenuItem::CreateOnlineGame => {
+            MenuItem::Local => self.screen = Screen::Local(Game::new()),
+            MenuItem::CreateOnline => {
                 if self.ensure_connected().await {
                     self.send(ClientMessage::CreateGame);
                     self.screen = Screen::Online(Online::Creating);
                 }
             }
-            MenuItem::JoinOnlineGame => {
+            MenuItem::JoinOnline => {
                 if self.ensure_connected().await {
                     self.screen = Screen::Online(Online::EnteringCode {
                         input: String::new(),

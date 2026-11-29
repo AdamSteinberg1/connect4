@@ -1,7 +1,7 @@
 use ratatui::{
     buffer::Buffer,
     layout::{Constraint, Layout, Rect},
-    style::{Style, Stylize},
+    style::Style,
     text::{Line, Text},
     widgets::{Block, BorderType::QuadrantInside, Widget},
 };

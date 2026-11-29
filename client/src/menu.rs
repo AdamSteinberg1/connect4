@@ -1,22 +1,22 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuItem {
-    LocalGame,
-    CreateOnlineGame,
-    JoinOnlineGame,
+    Local,
+    CreateOnline,
+    JoinOnline,
 }
 
 impl MenuItem {
     pub const ALL: [MenuItem; 3] = [
-        MenuItem::LocalGame,
-        MenuItem::CreateOnlineGame,
-        MenuItem::JoinOnlineGame,
+        MenuItem::Local,
+        MenuItem::CreateOnline,
+        MenuItem::JoinOnline,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            MenuItem::LocalGame => "Local game",
-            MenuItem::CreateOnlineGame => "Create online game",
-            MenuItem::JoinOnlineGame => "Join online game",
+            MenuItem::Local => "Local game",
+            MenuItem::CreateOnline => "Create online game",
+            MenuItem::JoinOnline => "Join online game",
         }
     }
 }
